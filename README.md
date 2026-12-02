@@ -54,6 +54,27 @@ Night Light transform during GPU composition — the path the gbOS86 docs confir
 works on i915. It also drops the forced `DISPLAY_BT2020` (13) color mode, letting
 the system use SRGB.
 
+### v2.0: tint over fullscreen video
+
+With v1.0 the tint was visible on the desktop/status bar but disappeared over
+fullscreen video. Investigation showed why:
+
+* Paused/windowed video -> all layers `CLIENT`, one AB24 (RGB) plane. Tinted.
+* Playing fullscreen video -> Chrome's video layer went `DEVICE` on a separate
+  NV12 overlay plane (BT.709, limited range) plus an AB24 layer. The CRTC CTM
+  still carried the Night Light matrix, but that YUV overlay path did not pick
+  up the tint, so only the video lost it.
+
+drm_hwcomposer decides whether overlay planes may be used from the read-only
+property `ro.vendor.hwc.use_overlay_planes` (default `1`). v2.0 uses KernelSU's
+`resetprop` to set it to `0`, which removes the overlay planes from HWC's usable
+plane set. Fullscreen video is then composited into the same RGB client target
+as the status bar and menu bar, so it receives the Night Light tint too.
+
+Trade-off: video is now composited by the GPU rather than scanned out directly,
+which costs some power/performance. There is no kernel-side fix available for
+the NV12 overlay path on this build.
+
 ## Install (KernelSU)
 
 Requires KernelSU (or a compatible root) on the host.
